@@ -405,7 +405,7 @@ export default function Browse() {
                   </button>
                 </th>
               ))}
-              <th>Actions</th>
+              <th className="actions">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -432,8 +432,8 @@ export default function Browse() {
                   />
                 </td>
                 <td className="mono">{doc.id}</td>
-                <td>{fmt(doc.filename)}</td>
-                <td>{fmt(doc.detected_date)}</td>
+                <td className="filename-col">{fmt(doc.filename)}</td>
+                <td className="nowrap">{fmt(doc.detected_date)}</td>
                 <td>{fmt(doc.category)}</td>
                 <td><span className={`badge src-${doc.classification_source || 'other'}`}>{fmt(doc.classification_source)}</span></td>
                 <td>

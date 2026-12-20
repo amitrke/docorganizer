@@ -21,6 +21,7 @@ from .ai import (
     test_provider_connection,
 )
 from .ai_worker import AiWorker, apply_ai_suggestion, pending_suggestion
+from .checklists import build_checklist, merged_templates, resolve_items
 from .config import add_configured_category, get_configured_categories, remove_configured_category
 from .database import (
     SORT_COLUMNS,
@@ -30,6 +31,7 @@ from .database import (
     delete_ai_profile,
     get_ai_profile,
     get_ai_queue_settings,
+    get_checklist_assignments,
     get_connection,
     get_document_by_id,
     insert_ai_profile,
@@ -37,12 +39,15 @@ from .database import (
     list_categories,
     list_docs_without_text,
     list_documents,
+    list_documents_for_checklists,
+    list_person_names,
     parse_extracted_fields,
     reorder_ai_profiles,
     reset_ai_retries,
     search_documents,
     set_ai_profile_enabled,
     set_ai_queue_settings,
+    set_checklist_assignment,
     sweep_expired_documents,
     unarchive_document,
     update_ai_profile,
@@ -160,6 +165,7 @@ def _doc_to_dict(row) -> dict:
         "amount": row["amount"],
         "effective_date": row["effective_date"],
         "expiry_date": row["expiry_date"],
+        "document_type": row["document_type"],
         "archived_at": row["archived_at"],
         "archived_reason": row["archived_reason"],
         "archived": row["archived_at"] is not None,
@@ -179,6 +185,12 @@ def _doc_to_dict(row) -> dict:
 class DocumentPatch(BaseModel):
     detected_date: str | None = None
     category: str | None = None
+    document_type: str | None = None
+
+
+class ChecklistAssignment(BaseModel):
+    person: str
+    templates: list[str] = []
 
 
 class ApplyAiRequest(BaseModel):
@@ -193,6 +205,7 @@ class ApplyAiRequest(BaseModel):
     amount: str | None = None
     effective_date: str | None = None
     expiry_date: str | None = None
+    document_type: str | None = None
     profile: str | None = None  # "profile · model" that produced the suggestion
 
 
@@ -425,6 +438,12 @@ def create_app(cfg: dict, config_path: Path | None = None) -> FastAPI:
 
             if kwargs:
                 update_document_fields(conn, doc_id, classification_source="manual", skipped=0, **kwargs)
+            if "document_type" in fields_set:
+                # Not a classification change, so don't flip classification_source to "manual".
+                update_document_fields(
+                    conn, doc_id, document_type=(patch.document_type or "").strip().lower()[:60],
+                    touch_reviewed_at=False,
+                )
             row = get_document_by_id(conn, doc_id)
         return _doc_to_dict(row)
 
@@ -468,6 +487,7 @@ def create_app(cfg: dict, config_path: Path | None = None) -> FastAPI:
                     "issuing_organization": payload.issuing_organization,
                     "reference_number": payload.reference_number, "amount": payload.amount,
                     "effective_date": payload.effective_date, "expiry_date": payload.expiry_date,
+                    "document_type": payload.document_type,
                 },
                 model=payload.profile,
             )
@@ -803,6 +823,40 @@ def create_app(cfg: dict, config_path: Path | None = None) -> FastAPI:
             count = reset_ai_retries(conn)
         worker.wake()
         return {"queued": count}
+
+    @api.get("/checklists")
+    def api_checklists():
+        templates = merged_templates(cfg)
+        with get_connection(db_path) as conn:
+            assignments = get_checklist_assignments(conn)
+            docs = list_documents_for_checklists(conn)
+            people = list_person_names(conn)
+        return {
+            "templates": [
+                {"key": key, "label": tpl["label"], "extends": tpl["extends"],
+                 "item_count": len(resolve_items([key], templates))}
+                for key, tpl in templates.items()
+            ],
+            "people": people,
+            "checklists": [
+                build_checklist(person, [k for k in keys if k in templates], docs, templates)
+                for person, keys in assignments.items()
+            ],
+        }
+
+    @api.put("/checklists/assignment")
+    def api_set_checklist_assignment(payload: ChecklistAssignment):
+        person = payload.person.strip()
+        if not person:
+            raise HTTPException(status_code=422, detail="person is required")
+        templates = merged_templates(cfg)
+        unknown = [k for k in payload.templates if k not in templates]
+        if unknown:
+            raise HTTPException(status_code=422, detail=f"Unknown template(s): {', '.join(unknown)}")
+        keys = list(dict.fromkeys(payload.templates))  # de-duplicate, keep order
+        with get_connection(db_path) as conn:
+            set_checklist_assignment(conn, person, keys)
+        return {"person": person, "templates": keys}
 
     @api.post("/ai-profiles/test")
     def api_test_ai_profile_draft(payload: AiProfileTestPayload):

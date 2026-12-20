@@ -64,6 +64,7 @@ def apply_ai_suggestion(conn, cfg: dict, row, fields: dict, *, model: str | None
         amount=fields.get("amount") or None,
         effective_date=fields.get("effective_date") or None,
         expiry_date=fields.get("expiry_date") or None,
+        document_type=fields.get("document_type") or None,
         ai_model=model or None,
         clear_ai_queue_state=True,
         skipped=0,
