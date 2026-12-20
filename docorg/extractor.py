@@ -18,17 +18,44 @@ def is_image(path: str | Path) -> bool:
     return Path(path).suffix.lower() in IMAGE_EXTENSIONS
 
 
+# Tesseract's default page segmentation (psm 3) finds nothing on photos of ID cards and
+# other sparse layouts. If it returns less than this, retry with the single-block (6) and
+# sparse-text (11) modes and keep the longest result.
+_OCR_GOOD_ENOUGH_CHARS = 40
+_OCR_FALLBACK_PSMS = (6, 11)
+
+
 def _ocr_image(image) -> str:
     """Run Tesseract on a PIL image; return "" if OCR is unavailable or fails."""
     try:
         import pytesseract
     except ImportError:
         return ""
-    try:
-        return pytesseract.image_to_string(image).strip()
-    except Exception:
-        # If Tesseract binary is missing or OCR fails, keep pipeline non-blocking.
-        return ""
+
+    def run(psm: int | None = None) -> str:
+        try:
+            config = "" if psm is None else f"--psm {psm}"
+            return pytesseract.image_to_string(image, config=config).strip()
+        except Exception:
+            # If Tesseract binary is missing or OCR fails, keep pipeline non-blocking.
+            return ""
+
+    best = run()
+    if len(best) >= _OCR_GOOD_ENOUGH_CHARS:
+        return best
+    for psm in _OCR_FALLBACK_PSMS:
+        text = run(psm)
+        if len(text) > len(best):
+            best = text
+    return best
+
+
+def _ocr_dpi(page) -> int:
+    """200 DPI normally; small pages (e.g. a card photocopy) need more pixels to be legible."""
+    long_inches = (max(page.rect.width, page.rect.height) / 72) or 1
+    if long_inches * 200 >= 2000:
+        return 200
+    return int(min(600, 2000 / long_inches))
 
 
 def _ocr_page_text(page) -> str:
@@ -38,8 +65,7 @@ def _ocr_page_text(page) -> str:
     except ImportError:
         return ""
 
-    # 200 DPI is usually enough for OCR while keeping memory reasonable.
-    pix = page.get_pixmap(dpi=200, alpha=False)
+    pix = page.get_pixmap(dpi=_ocr_dpi(page), alpha=False)
     image = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
     return _ocr_image(image)
 
@@ -123,6 +149,59 @@ def extract_text(path: str | Path) -> str:
     return _extract_pdf_text(path)
 
 
+def _looks_blank(gray_samples: bytes) -> bool:
+    """True when a grayscale render has no real contrast (a blank page or noise).
+
+    Judged by value range rather than a dark-pixel count, so faint-but-readable scans
+    are never called blank; a stray speck makes it "not blank", which is the safe side.
+    """
+    return bool(gray_samples) and (max(gray_samples) - min(gray_samples)) < 48
+
+
+def is_password_protected(path: str | Path) -> bool:
+    """True for a PDF that needs a password to open (PyMuPDF versions differ in how they fail)."""
+    path = Path(path)
+    if path.suffix.lower() not in PDF_EXTENSIONS:
+        return False
+    try:
+        import fitz  # PyMuPDF
+
+        with fitz.open(str(path)) as doc:
+            return bool(doc.needs_pass)
+    except Exception:
+        return False
+
+
+def empty_reason(path: str | Path) -> str | None:
+    """Why extraction found no text: "password_protected", "blank", or None (unknown)."""
+    path = Path(path)
+    try:
+        if path.suffix.lower() in PDF_EXTENSIONS:
+            import fitz  # PyMuPDF
+
+            if is_password_protected(path):
+                return "password_protected"
+            with fitz.open(str(path)) as doc:
+                pages = min(doc.page_count, 5)
+                if pages == 0:
+                    return None
+                for index in range(pages):
+                    pix = doc[index].get_pixmap(dpi=100, colorspace=fitz.csGRAY, alpha=False)
+                    if not _looks_blank(pix.samples):
+                        return None
+                return "blank"
+        if path.suffix.lower() in IMAGE_EXTENSIONS:
+            from PIL import Image
+
+            with Image.open(path) as img:
+                gray = img.convert("L")
+                gray.thumbnail((400, 400))
+                return "blank" if _looks_blank(gray.tobytes()) else None
+    except Exception:
+        return None
+    return None
+
+
 def _extract_pdf_text(pdf_path: str | Path) -> str:
     """
     Extract plain text from a PDF using PyMuPDF.
@@ -141,6 +220,9 @@ def _extract_pdf_text(pdf_path: str | Path) -> str:
     ocr_parts: list[str] = []
 
     with fitz.open(str(pdf_path)) as doc:
+        if doc.needs_pass:
+            # Can't read it without the password; treat as having no text rather than failing.
+            return ""
         for page in doc:
             page_text = page.get_text().strip()
             if page_text:

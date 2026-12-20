@@ -176,6 +176,8 @@ export default function Settings() {
       await queryClient.invalidateQueries({ queryKey: ['ai-queue'] })
       const parts = [`${s.updated} of ${s.total} now have text`]
       if (s.empty) parts.push(`${s.empty} still empty`)
+      if (s.blank) parts.push(`${s.blank} blank`)
+      if (s.password_protected) parts.push(`${s.password_protected} password-protected`)
       if (s.missing_file) parts.push(`${s.missing_file} file missing`)
       if (s.failed) parts.push(`${s.failed} failed`)
       setFlash({ message: parts.join(' · '), kind: s.updated > 0 || s.total === 0 ? 'success' : 'error' })

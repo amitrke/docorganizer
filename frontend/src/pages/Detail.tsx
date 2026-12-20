@@ -112,7 +112,9 @@ export default function Detail() {
       refetchDoc()
       const messages: Record<string, string> = {
         updated: `Extracted ${res.chars ?? 0} characters; queued for AI`,
-        empty: 'Still no text found (the file may be blank or too low quality to OCR)',
+        empty: 'Still no text found (the scan may be too low quality or too small to OCR)',
+        blank: 'The pages look blank, so there is no text to extract',
+        password_protected: 'This PDF is password-protected, so its text cannot be read',
         missing_file: 'The file is missing on disk',
         unsupported: 'This file type cannot be extracted',
         failed: `Extraction failed: ${res.message ?? 'unknown error'}`,

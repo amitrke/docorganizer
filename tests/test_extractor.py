@@ -6,6 +6,8 @@ from docorg import extractor
 
 
 class _FakeDoc:
+    needs_pass = False
+
     def __init__(self, pages):
         self._pages = pages
 

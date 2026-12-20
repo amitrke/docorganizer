@@ -543,7 +543,8 @@ def create_app(cfg: dict, config_path: Path | None = None) -> FastAPI:
     @api.post("/documents/reextract-empty")
     def api_reextract_empty():
         """Re-run extraction for every active document that has no stored text."""
-        summary = {"total": 0, "updated": 0, "empty": 0, "missing_file": 0, "unsupported": 0, "failed": 0}
+        summary = {"total": 0, "updated": 0, "empty": 0, "blank": 0, "password_protected": 0,
+                   "missing_file": 0, "unsupported": 0, "failed": 0}
         with get_connection(db_path) as conn:
             for row in list_docs_without_text(conn):
                 path = _resolve_db_filepath(row["filepath"], cfg, path_base_from, path_base_to, path_rewrites)

@@ -454,7 +454,7 @@ export function retryUnsummarised(): Promise<{ queued: number }> {
 }
 
 export interface ReextractResult {
-  status: 'updated' | 'empty' | 'missing_file' | 'unsupported' | 'failed'
+  status: 'updated' | 'empty' | 'blank' | 'password_protected' | 'missing_file' | 'unsupported' | 'failed'
   chars?: number
   message?: string
   document: Document
@@ -464,6 +464,8 @@ export interface ReextractSummary {
   total: number
   updated: number
   empty: number
+  blank: number
+  password_protected: number
   missing_file: number
   unsupported: number
   failed: number
