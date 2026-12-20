@@ -35,6 +35,7 @@ from .database import (
     insert_ai_profile,
     list_ai_profiles,
     list_categories,
+    list_docs_without_text,
     list_documents,
     parse_extracted_fields,
     reorder_ai_profiles,
@@ -51,6 +52,7 @@ from .filer import file_document
 from .pathing import resolve_stored_path, to_stored_path
 from .processor import process_pdf
 from .extractor import is_supported
+from .reextract import reextract_document
 from .thumbnail import ensure_thumbnail, thumbnail_path
 from .watcher import start_observer
 
@@ -169,6 +171,7 @@ def _doc_to_dict(row) -> dict:
         "ai_next_attempt_at": row["ai_next_attempt_at"],
         "ai_model": row["ai_model"],
         "ai_pending_suggestion": pending_suggestion(row),
+        "has_text": bool((row["extracted_text"] or "").strip()),
         "created_at": row["created_at"],
     }
 
@@ -502,6 +505,34 @@ def create_app(cfg: dict, config_path: Path | None = None) -> FastAPI:
             ensure_thumbnail(doc_id, dest, cfg)
             row = get_document_by_id(conn, doc_id)
         return _doc_to_dict(row)
+
+    @api.post("/documents/{doc_id}/reextract")
+    def api_reextract(doc_id: int):
+        """Re-run text extraction (with OCR) for one document, even if it already has text."""
+        with get_connection(db_path) as conn:
+            row = get_document_by_id(conn, doc_id)
+            if not row:
+                raise HTTPException(status_code=404, detail="Document not found")
+            path = _resolve_db_filepath(row["filepath"], cfg, path_base_from, path_base_to, path_rewrites)
+            result = reextract_document(conn, doc_id, path)
+            row = get_document_by_id(conn, doc_id)
+        if result["status"] == "updated":
+            worker.wake()
+        return {**result, "document": _doc_to_dict(row)}
+
+    @api.post("/documents/reextract-empty")
+    def api_reextract_empty():
+        """Re-run extraction for every active document that has no stored text."""
+        summary = {"total": 0, "updated": 0, "empty": 0, "missing_file": 0, "unsupported": 0, "failed": 0}
+        with get_connection(db_path) as conn:
+            for row in list_docs_without_text(conn):
+                path = _resolve_db_filepath(row["filepath"], cfg, path_base_from, path_base_to, path_rewrites)
+                result = reextract_document(conn, row["id"], path)
+                summary["total"] += 1
+                summary[result["status"]] += 1
+        if summary["updated"]:
+            worker.wake()
+        return summary
 
     @api.post("/documents/{doc_id}/skip")
     def api_skip(doc_id: int):

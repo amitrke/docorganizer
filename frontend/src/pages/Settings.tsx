@@ -12,6 +12,7 @@ import {
   getMeta,
   listAiProfiles,
   reorderAiProfiles,
+  reextractEmpty,
   retryUnsummarised,
   updateAiSettings,
   testAiProfile,
@@ -51,6 +52,7 @@ export default function Settings() {
   const [testResult, setTestResult] = useState<{ ok: boolean; message: string } | null>(null)
   const [saving, setSaving] = useState(false)
   const [testing, setTesting] = useState(false)
+  const [reextracting, setReextracting] = useState(false)
 
   const selected = profiles?.find((p) => p.id === selectedId) ?? null
 
@@ -165,6 +167,23 @@ export default function Settings() {
     const { queued } = await retryUnsummarised()
     await queryClient.invalidateQueries({ queryKey: ['ai-queue'] })
     setFlash({ message: `${queued} document${queued === 1 ? '' : 's'} queued for AI retry`, kind: 'success' })
+  }
+
+  async function handleReextractEmpty() {
+    setReextracting(true)
+    try {
+      const s = await reextractEmpty()
+      await queryClient.invalidateQueries({ queryKey: ['ai-queue'] })
+      const parts = [`${s.updated} of ${s.total} now have text`]
+      if (s.empty) parts.push(`${s.empty} still empty`)
+      if (s.missing_file) parts.push(`${s.missing_file} file missing`)
+      if (s.failed) parts.push(`${s.failed} failed`)
+      setFlash({ message: parts.join(' · '), kind: s.updated > 0 || s.total === 0 ? 'success' : 'error' })
+    } catch (err) {
+      setFlash({ message: err instanceof ApiError ? err.message : 'Re-extract failed', kind: 'error' })
+    } finally {
+      setReextracting(false)
+    }
   }
 
   async function handleDelete() {
@@ -367,6 +386,17 @@ export default function Settings() {
             </span>
             <button onClick={handleRetryAll}>Retry AI for all unsummarised</button>
           </div>
+          {(queue?.no_text ?? 0) > 0 && (
+            <div className="inline-form" style={{ marginTop: 10 }}>
+              <span>
+                <strong>{queue?.no_text}</strong> document{queue?.no_text === 1 ? ' has' : 's have'} no extracted text
+                (AI can't summarise them until text is found, e.g. via OCR).
+              </span>
+              <button onClick={handleReextractEmpty} disabled={reextracting}>
+                {reextracting ? 'Re-extracting…' : 'Re-extract text'}
+              </button>
+            </div>
+          )}
         </div>
 
         <p className="hint" style={{ marginTop: 8 }}>

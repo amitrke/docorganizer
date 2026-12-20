@@ -694,6 +694,31 @@ def list_docs_needing_ai(conn: sqlite3.Connection, *, max_attempts: int, limit: 
     ).fetchall()
 
 
+# SQLite's TRIM() strips only spaces by default; include tabs and newlines too.
+_NO_TEXT_SQL = (
+    "archived_at IS NULL AND (extracted_text IS NULL "
+    "OR TRIM(extracted_text, ' ' || char(9) || char(10) || char(13)) = '')"
+)
+
+
+def list_docs_without_text(conn: sqlite3.Connection) -> list[sqlite3.Row]:
+    """Active documents whose stored extracted text is empty (e.g. scans ingested before OCR)."""
+    return conn.execute(f"SELECT * FROM documents WHERE {_NO_TEXT_SQL} ORDER BY id").fetchall()
+
+
+def set_extracted_text(conn: sqlite3.Connection, doc_id: int, text: str) -> None:
+    """Store freshly extracted text and make the document immediately due for AI again."""
+    conn.execute(
+        """
+        UPDATE documents
+        SET extracted_text = ?, ai_attempts = 0, ai_next_attempt_at = NULL, ai_last_error = NULL
+        WHERE id = ?
+        """,
+        (text, doc_id),
+    )
+    conn.commit()
+
+
 def ai_queue_counts(conn: sqlite3.Connection, *, max_attempts: int) -> dict:
     waiting = conn.execute(
         f"SELECT COUNT(*) FROM documents WHERE {_NEEDS_AI_SQL} AND ai_attempts < ?", (max_attempts,)
@@ -704,7 +729,8 @@ def ai_queue_counts(conn: sqlite3.Connection, *, max_attempts: int) -> dict:
     pending_review = conn.execute(
         "SELECT COUNT(*) FROM documents WHERE archived_at IS NULL AND ai_pending_suggestion IS NOT NULL"
     ).fetchone()[0]
-    return {"waiting": waiting, "exhausted": exhausted, "pending_review": pending_review}
+    no_text = conn.execute(f"SELECT COUNT(*) FROM documents WHERE {_NO_TEXT_SQL}").fetchone()[0]
+    return {"waiting": waiting, "exhausted": exhausted, "pending_review": pending_review, "no_text": no_text}
 
 
 def record_ai_failure(conn: sqlite3.Connection, doc_id: int, error: str, *, next_attempt_at: str) -> None:

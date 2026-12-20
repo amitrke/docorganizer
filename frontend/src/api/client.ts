@@ -28,6 +28,7 @@ export interface Document {
   ai_next_attempt_at: string | null
   ai_model: string | null
   ai_pending_suggestion: AiSuggestion | null
+  has_text: boolean
   created_at: string
   file_exists?: boolean
 }
@@ -73,6 +74,7 @@ export interface AiQueueStatus {
   waiting: number
   exhausted: number
   pending_review: number
+  no_text: number
   settings: AiQueueSettings
 }
 
@@ -402,6 +404,30 @@ export function updateAiSettings(payload: Partial<AiQueueSettings>): Promise<AiQ
 
 export function retryUnsummarised(): Promise<{ queued: number }> {
   return request('/ai/retry-unsummarised', { method: 'POST' })
+}
+
+export interface ReextractResult {
+  status: 'updated' | 'empty' | 'missing_file' | 'unsupported' | 'failed'
+  chars?: number
+  message?: string
+  document: Document
+}
+
+export interface ReextractSummary {
+  total: number
+  updated: number
+  empty: number
+  missing_file: number
+  unsupported: number
+  failed: number
+}
+
+export function reextractDocument(id: number): Promise<ReextractResult> {
+  return request(`/documents/${id}/reextract`, { method: 'POST' })
+}
+
+export function reextractEmpty(): Promise<ReextractSummary> {
+  return request('/documents/reextract-empty', { method: 'POST' })
 }
 
 export function testAiProfileDraft(payload: AiProfileInput): Promise<TestConnectionResult> {
