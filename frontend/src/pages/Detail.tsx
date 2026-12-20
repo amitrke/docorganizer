@@ -35,6 +35,8 @@ export default function Detail() {
   const [categoryInput, setCategoryInput] = useState('')
   const [dirtyDate, setDirtyDate] = useState(false)
   const [dirtyCategory, setDirtyCategory] = useState(false)
+  const [typeInput, setTypeInput] = useState('')
+  const [dirtyType, setDirtyType] = useState(false)
   const [suggestion, setSuggestion] = useState<AiSuggestion | null>(null)
   const [aiError, setAiError] = useState<string | null>(null)
   const [aiLoading, setAiLoading] = useState(false)
@@ -52,11 +54,13 @@ export default function Detail() {
   }
 
   const patchMutation = useMutation({
-    mutationFn: (patch: { detected_date?: string; category?: string }) => patchDocument(docId, patch),
+    mutationFn: (patch: { detected_date?: string; category?: string; document_type?: string }) => patchDocument(docId, patch),
     onSuccess: () => {
       refetchDoc()
       setDirtyDate(false)
       setDirtyCategory(false)
+      setDirtyType(false)
+      queryClient.invalidateQueries({ queryKey: ['checklists'] })
       setFlash({ message: 'Saved', kind: 'success' })
     },
     onError: (err) => setFlash({ message: err instanceof Error ? err.message : 'Save failed', kind: 'error' }),
@@ -142,6 +146,7 @@ export default function Detail() {
 
   const currentDate = dirtyDate ? dateInput : doc.detected_date ?? ''
   const currentCategory = dirtyCategory ? categoryInput : doc.category ?? ''
+  const currentType = dirtyType ? typeInput : doc.document_type ?? ''
 
   return (
     <>
@@ -242,6 +247,24 @@ export default function Detail() {
               />
             </div>
             <button onClick={() => patchMutation.mutate({ category: currentCategory })}>Save category</button>
+          </div>
+        </div>
+
+        <div className="action-panel">
+          <h3>Edit document type</h3>
+          <p className="hint" style={{ margin: '0 0 8px' }}>
+            What kind of document this is (e.g. passport, work permit, pay stub). Checklists use it to match items.
+          </p>
+          <div className="inline-form">
+            <div className="field">
+              <input
+                type="text"
+                placeholder="e.g. work permit"
+                value={currentType}
+                onChange={(e) => { setTypeInput(e.target.value); setDirtyType(true) }}
+              />
+            </div>
+            <button onClick={() => patchMutation.mutate({ document_type: currentType })}>Save type</button>
           </div>
         </div>
 

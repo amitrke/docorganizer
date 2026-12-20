@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS documents (
     ai_next_attempt_at   TEXT,
     ai_pending_suggestion TEXT,
     ai_model             TEXT,
+    document_type        TEXT,
     created_at           TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%S', 'now'))
 );
 """
@@ -98,6 +99,12 @@ CREATE TABLE IF NOT EXISTS ai_profiles (
     is_active   INTEGER NOT NULL DEFAULT 0,
     priority    INTEGER NOT NULL DEFAULT 0,
     created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%S', 'now'))
+);
+
+-- Which checklist templates apply to which person (templates is a JSON list of keys).
+CREATE TABLE IF NOT EXISTS checklist_assignments (
+    person     TEXT PRIMARY KEY,
+    templates  TEXT NOT NULL DEFAULT '[]'
 );
 """
 
@@ -181,6 +188,7 @@ def _migrate(conn) -> None:
         ("ai_next_attempt_at", "TEXT"),
         ("ai_pending_suggestion", "TEXT"),
         ("ai_model", "TEXT"),
+        ("document_type", "TEXT"),
     ):
         if column not in existing:
             conn.execute(f"ALTER TABLE documents ADD COLUMN {column} {ddl}")
@@ -532,6 +540,7 @@ def update_document_fields(conn: sqlite3.Connection, doc_id: int, *,
                            filing_status: str | None = None,
                            skipped: int | None = None,
                            ai_model: str | None = None,
+                           document_type: str | None = None,
                            clear_ai_queue_state: bool = False,
                            archived_at: str | None = None,
                            archived_reason: str | None = None,
@@ -595,6 +604,9 @@ def update_document_fields(conn: sqlite3.Connection, doc_id: int, *,
     if ai_model is not None:
         updates.append("ai_model = ?")
         params.append(ai_model)
+    if document_type is not None:
+        updates.append("document_type = ?")
+        params.append(document_type)
     if clear_ai_queue_state:
         updates.append("ai_pending_suggestion = NULL")
         updates.append("ai_last_error = NULL")
@@ -626,6 +638,54 @@ def update_document_fields(conn: sqlite3.Connection, doc_id: int, *,
         params,
     )
     conn.commit()
+
+
+# --- Checklists ---------------------------------------------------------------
+
+def get_checklist_assignments(conn: sqlite3.Connection) -> dict[str, list[str]]:
+    rows = conn.execute("SELECT person, templates FROM checklist_assignments ORDER BY person COLLATE NOCASE").fetchall()
+    result: dict[str, list[str]] = {}
+    for row in rows:
+        try:
+            keys = json.loads(row["templates"])
+        except (TypeError, json.JSONDecodeError):
+            keys = []
+        result[row["person"]] = [str(k) for k in keys] if isinstance(keys, list) else []
+    return result
+
+
+def set_checklist_assignment(conn: sqlite3.Connection, person: str, templates: list[str]) -> None:
+    """Assign templates to a person; an empty list removes the assignment."""
+    if not templates:
+        conn.execute("DELETE FROM checklist_assignments WHERE person = ?", (person,))
+    else:
+        conn.execute(
+            """
+            INSERT INTO checklist_assignments(person, templates) VALUES (?, ?)
+            ON CONFLICT(person) DO UPDATE SET templates = excluded.templates
+            """,
+            (person, json.dumps(templates)),
+        )
+    conn.commit()
+
+
+def list_person_names(conn: sqlite3.Connection) -> list[str]:
+    """Distinct non-empty primary_person values (archived documents included)."""
+    rows = conn.execute(
+        "SELECT DISTINCT TRIM(primary_person) AS p FROM documents "
+        "WHERE primary_person IS NOT NULL AND TRIM(primary_person) != '' ORDER BY p COLLATE NOCASE"
+    ).fetchall()
+    return [r["p"] for r in rows]
+
+
+def list_documents_for_checklists(conn: sqlite3.Connection) -> list[sqlite3.Row]:
+    """Every document with a person attached. Archived ones are included on purpose:
+    the expiry sweep archives expired documents, and they must show as expired, not missing."""
+    return conn.execute(
+        "SELECT id, filename, category, document_type, primary_person, effective_date, expiry_date, "
+        "archived_at, archived_reason, detected_date, created_at "
+        "FROM documents WHERE primary_person IS NOT NULL AND TRIM(primary_person) != ''"
+    ).fetchall()
 
 
 # --- Background AI queue ------------------------------------------------------

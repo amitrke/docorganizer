@@ -190,6 +190,15 @@ textarea {
   font-size: 0.9rem;
   font-family: inherit;
 }
+/* Checkboxes/radios must not inherit the full-width text-input styling, or they
+   get stretched across the row and drift away from their labels. */
+input[type="checkbox"],
+input[type="radio"] {
+  width: auto;
+  padding: 0;
+  vertical-align: middle;
+  accent-color: var(--accent);
+}
 input:focus,
 select:focus,
 textarea:focus {
@@ -292,6 +301,36 @@ td {
 }
 .actions {
   white-space: nowrap;
+  /* Shrink-to-fit: a 1% width makes the column only as wide as its buttons. */
+  width: 1%;
+}
+td.actions {
+  display: table-cell;
+  /* Keep the buttons reachable when the table scrolls horizontally. */
+  position: sticky;
+  right: 0;
+  background: var(--card);
+  box-shadow: -8px 0 8px -8px oklch(0.2 0.02 260 / 0.12);
+}
+td.actions > .btn,
+td.actions > button {
+  margin-right: 6px;
+}
+td.actions > :last-child {
+  margin-right: 0;
+}
+th.actions {
+  position: sticky;
+  right: 0;
+  z-index: 3;
+}
+.filename-col {
+  /* Long unbroken names (e.g. saved web pages) must wrap instead of widening the table. */
+  max-width: 420px;
+  overflow-wrap: anywhere;
+}
+.nowrap {
+  white-space: nowrap;
 }
 .checkbox-col {
   width: 32px;
@@ -381,6 +420,26 @@ td {
 .st-skipped {
   background: var(--line-soft);
   color: var(--ink-soft);
+}
+.cl-valid {
+  background: oklch(0.93 0.05 150);
+  color: oklch(0.4 0.1 150);
+}
+.cl-expiring {
+  background: oklch(0.95 0.06 85);
+  color: oklch(0.46 0.11 75);
+}
+.cl-expired {
+  background: oklch(0.93 0.05 25);
+  color: oklch(0.45 0.15 25);
+}
+.cl-missing {
+  background: oklch(0.94 0.03 25);
+  color: oklch(0.5 0.12 25);
+}
+.cl-undated {
+  background: oklch(0.93 0.03 260);
+  color: oklch(0.42 0.08 260);
 }
 .st-archived {
   background: oklch(0.92 0.04 300);

@@ -40,6 +40,14 @@ def test_retry_budget_is_capped():
     assert seen == [10000, 16000]
 
 
+def test_document_type_is_lowercased_trimmed_and_optional():
+    typed = '{"date": null, "category": "Pay", "summary": "s", "document_type": "  Work Permit "}'
+    (suggestion, _), _ = _run([typed])
+    assert suggestion["document_type"] == "work permit"
+    (suggestion, _), _ = _run([GOOD])
+    assert suggestion["document_type"] is None
+
+
 def test_no_retry_when_json_present():
     (suggestion, error), seen = _run([GOOD])
     assert error == "" and seen == [4200]

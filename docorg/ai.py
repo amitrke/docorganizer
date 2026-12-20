@@ -369,7 +369,8 @@ def request_suggestion(*, text: str, filename: str, categories: list[str],
     prompt = (
         "Extract the most likely document date and category from this document text. "
         "Return ONLY strict JSON with keys: date, category, rationale, summary, fields, "
-        "primary_person, issuing_organization, reference_number, amount, effective_date, expiry_date. "
+        "primary_person, issuing_organization, reference_number, amount, effective_date, expiry_date, "
+        "document_type. "
         "Date must be YYYY-MM-DD or null. Category must be one of: "
         f"{', '.join(categories) if categories else '(none)'} or null. "
         "Rationale should briefly explain the evidence behind the date and category. "
@@ -384,7 +385,10 @@ def request_suggestion(*, text: str, filename: str, categories: list[str],
         "account, permit, or case number). amount is the single most prominent dollar figure, as plain "
         "text (e.g. \"1234.56\"), if the document has one. effective_date and expiry_date are the start "
         "and end of the document's validity period (e.g. lease term, permit validity, policy period), "
-        "each YYYY-MM-DD or null. Return null for any of these six not clearly stated in the text.\n\n"
+        "each YYYY-MM-DD or null. Return null for any of these six not clearly stated in the text. "
+        "document_type is a short, lowercase, generic label for the kind of document, such as: passport, "
+        "work permit, driver licence, health card, pay stub, t4, employment letter, sin confirmation, "
+        "lease, utility bill, bank statement, invoice, receipt, tax assessment, or null if unsure.\n\n"
         f"Filename: {filename}\n\n"
         f"Document text:\n{text[:8000]}"
     )
@@ -473,6 +477,7 @@ def request_suggestion(*, text: str, filename: str, categories: list[str],
         "amount": _amount_or_none(parsed.get("amount")),
         "effective_date": _iso_date_or_none(parsed.get("effective_date")),
         "expiry_date": _iso_date_or_none(parsed.get("expiry_date")),
+        "document_type": (_text_or_none(parsed.get("document_type")) or "").lower()[:60] or None,
     }
     return suggestion, ""
 

@@ -17,6 +17,7 @@ export interface Document {
   amount: string | null
   effective_date: string | null
   expiry_date: string | null
+  document_type: string | null
   archived_at: string | null
   archived_reason: string | null
   archived: boolean
@@ -53,6 +54,7 @@ export interface AiSuggestion {
   amount: string | null
   effective_date: string | null
   expiry_date: string | null
+  document_type?: string | null
 }
 
 export interface AskAiResponse {
@@ -238,7 +240,52 @@ export function getDocument(id: number): Promise<Document> {
   return request(`/documents/${id}`)
 }
 
-export function patchDocument(id: number, patch: { detected_date?: string; category?: string }): Promise<Document> {
+export type ChecklistStatus = 'valid' | 'expiring' | 'expired' | 'missing' | 'undated'
+
+export interface ChecklistItem {
+  id: string
+  label: string
+  template: string | null
+  expires: boolean
+  status: ChecklistStatus
+  days_left: number | null
+  matches: number
+  document: { id: number; filename: string; expiry_date: string | null; archived: boolean } | null
+}
+
+export interface Checklist {
+  person: string
+  templates: string[]
+  summary: Record<ChecklistStatus, number>
+  document_count: number
+  items: ChecklistItem[]
+}
+
+export interface ChecklistTemplate {
+  key: string
+  label: string
+  extends: string[]
+  item_count: number
+}
+
+export interface ChecklistsResponse {
+  templates: ChecklistTemplate[]
+  people: string[]
+  checklists: Checklist[]
+}
+
+export function getChecklists(): Promise<ChecklistsResponse> {
+  return request('/checklists')
+}
+
+export function setChecklistAssignment(person: string, templates: string[]): Promise<{ person: string; templates: string[] }> {
+  return request('/checklists/assignment', { method: 'PUT', body: JSON.stringify({ person, templates }) })
+}
+
+export function patchDocument(
+  id: number,
+  patch: { detected_date?: string; category?: string; document_type?: string },
+): Promise<Document> {
   return request(`/documents/${id}`, { method: 'PATCH', body: JSON.stringify(patch) })
 }
 
