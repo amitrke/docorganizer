@@ -11,12 +11,17 @@ FROM python:3.12-slim
 
 WORKDIR /app
 
-# Web UI + upload + inbox watcher are all core deps now (no GPU, no OCR needed on NAS)
+# Tesseract powers OCR for scanned PDFs and image uploads (no GPU needed).
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng \
+    && rm -rf /var/lib/apt/lists/*
+
+# Web UI + upload + inbox watcher are all core deps now
 COPY pyproject.toml README.md ./
 COPY docorg/ ./docorg/
 COPY --from=frontend-build /frontend/dist ./docorg/static
 
-RUN pip install --no-cache-dir -e .
+RUN pip install --no-cache-dir -e ".[ocr]"
 
 # Data directory: mount your Synology share here at runtime
 VOLUME ["/data"]

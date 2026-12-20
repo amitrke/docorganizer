@@ -55,7 +55,7 @@ export function UploadPanel({ onUploaded }: { onUploaded: () => void }) {
   function describe(item: UploadItem): string {
     if (item.status === 'uploading') return `Uploading… ${item.progress}%`
     if (item.status === 'processing') return 'Processing…'
-    if (item.status === 'error') return item.message || item.result?.message || 'Not a PDF'
+    if (item.status === 'error') return item.message || item.result?.message || 'Unsupported file type'
     const r = item.result
     if (!r) return 'Done'
     if (r.status === 'filed') return `Filed${r.category ? ` → ${r.category}` : ''}${r.detected_date ? ` (${r.detected_date})` : ''}`
@@ -81,11 +81,11 @@ export function UploadPanel({ onUploaded }: { onUploaded: () => void }) {
           <path d="M12 12v6" />
           <path d="m9.5 14.5 2.5-2.5 2.5 2.5" />
         </svg>
-        Drop PDFs here, or click to choose files
+        Drop PDFs, Word docs, images or text files here, or click to choose files
         <input
           ref={inputRef}
           type="file"
-          accept="application/pdf"
+          accept="application/pdf,image/*,text/plain,.txt,.md,.docx"
           multiple
           style={{ display: 'none' }}
           onChange={(e) => {

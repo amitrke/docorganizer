@@ -42,6 +42,11 @@ DEFAULT_AI_SETTINGS: dict[str, object] = {
     "max_tokens": 1200,
 }
 
+# When a reasoning model burns its whole budget and emits no JSON, retry once
+# with the budget multiplied (capped) before failing the profile.
+REASONING_RETRY_FACTOR = 3
+REASONING_RETRY_MAX_TOKENS = 16000
+
 # Legacy single-config key (pre-profiles). Only read once, as a migration
 # source, when the ai_profiles table is still empty.
 _LEGACY_AI_SETTINGS_KEY = "ai_config"
@@ -321,7 +326,9 @@ def _call_openai_compatible(ai_cfg: dict, prompt: str, timeout: int) -> str:
     choices = body.get("choices") or []
     if not choices:
         return ""
-    return str(choices[0].get("message", {}).get("content", ""))
+    # Reasoning models that exhaust their budget return content=null; str(None)
+    # would otherwise yield the literal text "None".
+    return str(choices[0].get("message", {}).get("content") or "")
 
 
 def _call_provider(ai_cfg: dict, prompt: str) -> str:
@@ -382,13 +389,27 @@ def request_suggestion(*, text: str, filename: str, categories: list[str],
         f"Document text:\n{text[:8000]}"
     )
 
-    try:
-        raw = _call_provider(ai_cfg, prompt)
-    except Exception as exc:
-        provider = ai_cfg.get("provider", "ollama")
-        return None, f"{provider} request failed: {exc}"
+    def _attempt(cfg: dict) -> tuple[str, str]:
+        try:
+            return _strip_reasoning_tags(_call_provider(cfg, prompt)), ""
+        except Exception as exc:
+            provider = cfg.get("provider", "ollama")
+            return "", f"{provider} request failed: {exc}"
 
-    cleaned = _strip_reasoning_tags(raw)
+    cleaned, call_error = _attempt(ai_cfg)
+    if call_error:
+        return None, call_error
+
+    if "{" not in cleaned:
+        # Reasoning model likely exhausted its token budget before answering.
+        # Retry once with a larger budget before giving up on this profile.
+        base = int(ai_cfg.get("max_tokens") or 768)
+        boosted = min(max(base * REASONING_RETRY_FACTOR, base), REASONING_RETRY_MAX_TOKENS)
+        if boosted > base:
+            cleaned, call_error = _attempt({**ai_cfg, "max_tokens": boosted})
+            if call_error:
+                return None, call_error
+
     parsed = _extract_json_block(cleaned)
     if not parsed:
         if "{" not in cleaned:
