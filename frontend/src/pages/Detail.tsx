@@ -13,6 +13,7 @@ import {
   dismissAi,
   getDocument,
   patchDocument,
+  reextractDocument,
   refileDocument,
   skipDocument,
   unarchiveDocument,
@@ -99,6 +100,22 @@ export default function Detail() {
   const dismissMutation = useMutation({
     mutationFn: () => dismissAi(docId),
     onSuccess: () => { refetchDoc(); setFlash({ message: 'Suggestion discarded; it will be retried', kind: 'success' }) },
+  })
+
+  const reextractMutation = useMutation({
+    mutationFn: () => reextractDocument(docId),
+    onSuccess: (res) => {
+      refetchDoc()
+      const messages: Record<string, string> = {
+        updated: `Extracted ${res.chars ?? 0} characters; queued for AI`,
+        empty: 'Still no text found (the file may be blank or too low quality to OCR)',
+        missing_file: 'The file is missing on disk',
+        unsupported: 'This file type cannot be extracted',
+        failed: `Extraction failed: ${res.message ?? 'unknown error'}`,
+      }
+      setFlash({ message: messages[res.status] ?? res.status, kind: res.status === 'updated' ? 'success' : 'error' })
+    },
+    onError: () => setFlash({ message: 'Re-extract failed', kind: 'error' }),
   })
 
   async function handleAskAi() {
@@ -233,6 +250,19 @@ export default function Detail() {
           <button onClick={handleAskAi} disabled={aiLoading}>
             {aiLoading ? (<><span className="spinner" /> Asking AI…</>) : 'Ask AI'}
           </button>
+          {!doc.has_text && (
+            <div className="notice">
+              No text was extracted from this file, so AI has nothing to read.{' '}
+              <button onClick={() => reextractMutation.mutate()} disabled={reextractMutation.isPending}>
+                {reextractMutation.isPending ? 'Re-extracting…' : 'Re-extract text'}
+              </button>
+            </div>
+          )}
+          {doc.has_text && (
+            <button className="btn subtle" onClick={() => reextractMutation.mutate()} disabled={reextractMutation.isPending}>
+              {reextractMutation.isPending ? 'Re-extracting…' : 'Re-extract text'}
+            </button>
+          )}
           {aiError && <div className="notice">{aiError}</div>}
           {!doc.ai_summary && !doc.ai_pending_suggestion && doc.ai_last_error && (
             <div className="notice">
