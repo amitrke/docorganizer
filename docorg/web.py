@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import mimetypes
 import tempfile
 from contextlib import asynccontextmanager
 from datetime import date
@@ -49,6 +50,7 @@ from .database import (
 from .filer import file_document
 from .pathing import resolve_stored_path, to_stored_path
 from .processor import process_pdf
+from .extractor import is_supported
 from .thumbnail import ensure_thumbnail, thumbnail_path
 from .watcher import start_observer
 
@@ -378,7 +380,9 @@ def create_app(cfg: dict, config_path: Path | None = None) -> FastAPI:
         doc_path = _resolve_db_filepath(row["filepath"], cfg, path_base_from, path_base_to, path_rewrites)
         if not doc_path.exists() or not doc_path.is_file():
             raise HTTPException(status_code=404, detail="Document file is missing")
-        media_type = "application/pdf" if doc_path.suffix.lower() == ".pdf" else "application/octet-stream"
+        media_type = mimetypes.guess_type(doc_path.name)[0] or "application/octet-stream"
+        if doc_path.suffix.lower() in {".txt", ".md", ".text"}:
+            media_type = "text/plain; charset=utf-8"
         return FileResponse(path=doc_path, filename=doc_path.name, media_type=media_type)
 
     @api.get("/documents/{doc_id}/thumbnail")
@@ -555,7 +559,8 @@ def create_app(cfg: dict, config_path: Path | None = None) -> FastAPI:
         # into `inbox` would race the background watcher, which would also pick
         # up the same file and process it concurrently.
         name = Path(file.filename or "").name
-        if not name.lower().endswith(".pdf"):
+        if not is_supported(name):
+            # Status key kept as "not_pdf" for frontend compatibility.
             return {"status": "not_pdf", "filename": name}
 
         with get_connection(db_path) as conn:

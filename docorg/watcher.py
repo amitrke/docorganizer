@@ -5,6 +5,7 @@ from watchdog.events import FileCreatedEvent, FileSystemEventHandler
 from watchdog.observers import Observer
 
 from .database import get_connection
+from .extractor import is_supported
 from .processor import process_pdf
 
 
@@ -27,7 +28,7 @@ class _PDFHandler(FileSystemEventHandler):
         if event.is_directory:
             return
         path = Path(event.src_path)
-        if path.suffix.lower() != ".pdf":
+        if not is_supported(path):
             return
 
         watch_cfg = self._cfg.get("watch", {})
