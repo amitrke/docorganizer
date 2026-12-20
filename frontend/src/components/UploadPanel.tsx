@@ -81,11 +81,11 @@ export function UploadPanel({ onUploaded }: { onUploaded: () => void }) {
           <path d="M12 12v6" />
           <path d="m9.5 14.5 2.5-2.5 2.5 2.5" />
         </svg>
-        Drop PDFs, images or text files here, or click to choose files
+        Drop PDFs, Word docs, images or text files here, or click to choose files
         <input
           ref={inputRef}
           type="file"
-          accept="application/pdf,image/*,text/plain,.txt,.md"
+          accept="application/pdf,image/*,text/plain,.txt,.md,.docx"
           multiple
           style={{ display: 'none' }}
           onChange={(e) => {

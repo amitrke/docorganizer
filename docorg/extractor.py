@@ -3,7 +3,8 @@ from pathlib import Path
 PDF_EXTENSIONS = {".pdf"}
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".webp", ".gif"}
 TEXT_EXTENSIONS = {".txt", ".md", ".text"}
-SUPPORTED_EXTENSIONS = PDF_EXTENSIONS | IMAGE_EXTENSIONS | TEXT_EXTENSIONS
+DOCX_EXTENSIONS = {".docx"}
+SUPPORTED_EXTENSIONS = PDF_EXTENSIONS | IMAGE_EXTENSIONS | TEXT_EXTENSIONS | DOCX_EXTENSIONS
 
 # Plain-text files larger than this are almost certainly not documents worth indexing whole.
 _MAX_TEXT_BYTES = 5 * 1024 * 1024
@@ -73,10 +74,48 @@ def _extract_plain_text(path: Path) -> str:
     return raw.decode("utf-8", errors="replace").strip()
 
 
+def _extract_docx_text(path: Path) -> str:
+    """Extract paragraphs and table cells from a .docx, in document order."""
+    try:
+        import docx
+        from docx.table import Table
+        from docx.text.paragraph import Paragraph
+    except ImportError as exc:
+        raise RuntimeError("python-docx is not installed. Run: pip install python-docx") from exc
+
+    document = docx.Document(str(path))
+    parts: list[str] = []
+    # Walk the body so tables stay interleaved with the paragraphs around them.
+    for child in document.element.body.iterchildren():
+        tag = child.tag.rsplit("}", 1)[-1]
+        if tag == "p":
+            text = Paragraph(child, document).text.strip()
+            if text:
+                parts.append(text)
+        elif tag == "tbl":
+            for row in Table(child, document).rows:
+                cells: list[str] = []
+                for cell in row.cells:
+                    value = cell.text.strip().replace("\n", " ")
+                    # Merged cells repeat the same cell object; skip adjacent duplicates.
+                    if value and (not cells or cells[-1] != value):
+                        cells.append(value)
+                if cells:
+                    parts.append(" | ".join(cells))
+    for section in document.sections:
+        for block in (section.header, section.footer):
+            text = "\n".join(p.text.strip() for p in block.paragraphs if p.text.strip())
+            if text and text not in parts:
+                parts.append(text)
+    return "\n".join(parts).strip()
+
+
 def extract_text(path: str | Path) -> str:
-    """Extract plain text from a PDF, image (OCR) or text file, chosen by extension."""
+    """Extract plain text from a PDF, image (OCR), text file or .docx, chosen by extension."""
     path = Path(path)
     suffix = path.suffix.lower()
+    if suffix in DOCX_EXTENSIONS:
+        return _extract_docx_text(path)
     if suffix in IMAGE_EXTENSIONS:
         return _extract_image_text(path)
     if suffix in TEXT_EXTENSIONS:

@@ -13,7 +13,7 @@ from PIL import Image  # noqa: E402
 def test_is_supported():
     for name in ("a.pdf", "A.PNG", "b.jpeg", "c.txt", "d.MD", "e.webp"):
         assert extractor.is_supported(name), name
-    for name in ("a.docx", "b.exe", "noext"):
+    for name in ("a.doc", "b.exe", "noext"):
         assert not extractor.is_supported(name), name
 
 
