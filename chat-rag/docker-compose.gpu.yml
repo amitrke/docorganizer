@@ -21,13 +21,13 @@ services:
       - .env
     environment:
       OLLAMA_URL: http://ollama:11434
-      DOCORG_DB_PATH: /data/docorganizer.db
+      DOCORG_DB_PATH: /data/db/docorganizer.db
       DOCORG_DOCS_PATH: /data/documents
     ports:
       - "8090:8090"
     volumes:
       # Keep these mounted read-only to avoid touching your existing data flow.
-      - /volume1/docorganizer/docorganizer.db:/data/docorganizer.db:ro
+      - /volume1/docorganizer/db:/data/db:ro
       - /volume1/docorganizer/documents:/data/documents:ro
 
 volumes:

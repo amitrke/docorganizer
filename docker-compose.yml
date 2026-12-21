@@ -9,10 +9,11 @@ services:
       - "8000:8000"
     volumes:
       # Config file (required)
-      - /volume1/docorganizer/config.web.yaml:/data/config.web.yaml:ro
+      - /volume1/docorganizer/config.web.yaml:/data/config.web.yaml
 
-      # Database — single file, mounted read-write so SQLite WAL files can be created
-      - /volume1/docorganizer/docorganizer.db:/data/docorganizer.db
+      # Database folder (holds docorganizer.db). Mount the folder, not the file, so the
+      # SQLite journal sits next to the database and survives the container.
+      - /volume1/docorganizer/db:/data/db
 
       # Inbox — where new scans land. Read-write: the in-process watcher and
       # browser uploads both write here, and the watcher removes files once filed.
