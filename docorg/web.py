@@ -679,6 +679,10 @@ def create_app(cfg: dict, config_path: Path | None = None) -> FastAPI:
 
         return StreamingResponse(_events(), media_type="text/event-stream")
 
+    def _reload_categories() -> None:
+        # cfg is shared with the watcher and AI worker, so update it in place.
+        cfg["categories"] = get_configured_categories(cfg_path)
+
     @api.get("/categories")
     def api_list_categories():
         configured = get_configured_categories(cfg_path)
@@ -694,6 +698,7 @@ def create_app(cfg: dict, config_path: Path | None = None) -> FastAPI:
         added = add_configured_category(cfg_path, name)
         if not added:
             raise HTTPException(status_code=409, detail="Category already exists")
+        _reload_categories()
         return {"name": name}
 
     @api.delete("/categories/{name}", status_code=204)
@@ -701,6 +706,7 @@ def create_app(cfg: dict, config_path: Path | None = None) -> FastAPI:
         removed = remove_configured_category(cfg_path, name)
         if not removed:
             raise HTTPException(status_code=404, detail="Category not found")
+        _reload_categories()
         return None
 
     @api.get("/ai-profiles")
