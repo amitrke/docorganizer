@@ -8,6 +8,7 @@ Failures back off exponentially and are capped by a max-attempts counter.
 from __future__ import annotations
 
 import json
+import re
 import threading
 from datetime import date, datetime, timedelta, timezone
 
@@ -33,6 +34,18 @@ BACKOFF_MAX_SECONDS = 6 * 3600
 def backoff_seconds(attempts: int) -> int:
     """Delay before the next try, given how many attempts have already failed."""
     return min(BACKOFF_BASE_SECONDS * (2 ** max(attempts - 1, 0)), BACKOFF_MAX_SECONDS)
+
+
+# Parse errors quote the model's reply, which can contain text from the document.
+_QUOTED_REPLY_RE = re.compile(
+    r"""(Response started with|from model response): (['"])(?:\\.|(?!\2).)*\2""",
+)
+
+
+def _log_attempt(row, outcome: str, detail: str) -> None:
+    """One line per attempt. Identifies the document by id only, to keep names out of logs."""
+    detail = _QUOTED_REPLY_RE.sub(r"\1: [omitted]", " ".join(detail.split()))
+    print(f"[ai-worker] doc {row['id']} attempt {row['ai_attempts'] + 1} {outcome}: {detail}", flush=True)
 
 
 def _iso(dt: datetime) -> str:
@@ -100,14 +113,17 @@ def process_document(conn, cfg: dict, row, *, profiles: list[dict], settings: di
         delay = backoff_seconds(row["ai_attempts"] + 1)
         next_at = _iso(datetime.now(timezone.utc) + timedelta(seconds=delay))
         record_ai_failure(conn, row["id"], error, next_attempt_at=next_at)
+        _log_attempt(row, "failed", f"{error} (next try after {next_at} UTC)")
         return "failed"
 
     # Don't clobber a manual classification silently: park it for review instead.
     manual = row["classification_source"] == "manual"
     if settings["auto_apply"] and not manual:
         apply_ai_suggestion(conn, cfg, row, suggestion, model=model)
+        _log_attempt(row, "applied", f"category={suggestion['category']} model={model}")
         return "applied"
     store_pending_ai_suggestion(conn, row["id"], suggestion, model)
+    _log_attempt(row, "pending review", f"category={suggestion['category']} model={model}")
     return "pending"
 
 
@@ -152,6 +168,7 @@ class AiWorker:
                 try:
                     process_document(conn, self._cfg, row, profiles=profiles, settings=settings)
                 except Exception as exc:  # never let one document kill the worker
+                    _log_attempt(row, "failed", f"Unexpected error: {exc}")
                     record_ai_failure(
                         conn, row["id"], f"Unexpected error: {exc}",
                         next_attempt_at=_iso(datetime.now(timezone.utc) + timedelta(seconds=backoff_seconds(row["ai_attempts"] + 1))),

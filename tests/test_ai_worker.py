@@ -157,6 +157,21 @@ class WorkerTests(unittest.TestCase):
         self.assertIsNone(row["category"])
         self.assertEqual(row["ai_attempts"], 1)
 
+    def test_each_attempt_is_logged(self):
+        with patch("docorg.ai.request_suggestion", return_value=_good()), patch("builtins.print") as log:
+            AiWorker(self.cfg).run_pass()
+        log.assert_called_once()
+        self.assertIn(f"doc {self.doc_id} attempt 1 pending review: category=education", log.call_args.args[0])
+
+    def test_failure_log_omits_quoted_model_reply(self):
+        error = 'Could not parse JSON from model response: "{secret\'s 123"'
+        with patch("docorg.ai.request_suggestion", return_value=(None, error)), patch("builtins.print") as log:
+            AiWorker(self.cfg).run_pass()
+        line = log.call_args.args[0]
+        self.assertNotIn("secret", line)
+        self.assertIn("a · a: Could not parse JSON from model response: [omitted]", line)
+        self.assertIn("b · b:", line)
+
     def test_profile_priority_and_enable(self):
         with get_connection(self.cfg["paths"]["database"]) as conn:
             ids = [p["id"] for p in list_enabled_ai_profiles(conn)]
