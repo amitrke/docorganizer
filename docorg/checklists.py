@@ -27,6 +27,10 @@ BUILTIN_TEMPLATES: dict[str, dict] = {
                        "government id", "photo id", "identity card", "id card"],
              "keywords": ["driverslicense", "driver licen", "drivers licen", "driver s licen", "photo id"],
              "expires": True, "warn_days": 60},
+            {"id": "birth_certificate", "label": "Birth certificate",
+             "types": ["birth certificate", "certificate of birth", "certificate of live birth"],
+             "keywords": ["birth cert", "birthcert", "certificate of birth", "certificate of live birth"],
+             "expires": False},
         ],
     },
     "worker": {

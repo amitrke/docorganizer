@@ -176,6 +176,15 @@ def test_filename_keyword_matches_without_document_type(db):
     add(db, "driverslicense.pdf", expiry="2028-01-01")
     assert status_by_id(run(db, ["person"]))["government_id"]["status"] == "valid"
 
+@pytest.mark.parametrize("filename, doc_type", [
+    ("scan001.pdf", "Birth Certificate"),
+    ("scan002.pdf", "certificate of live birth"),
+    ("Rayan_birth-certificate.pdf", None),
+])
+def test_birth_certificate_is_on_file_without_expiry(db, filename, doc_type):
+    add(db, filename, doc_type=doc_type)
+    assert status_by_id(run(db, ["person"]))["birth_certificate"]["status"] == "valid"
+
 
 # --- storage ---------------------------------------------------------------------
 
