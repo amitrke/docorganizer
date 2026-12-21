@@ -282,6 +282,27 @@ export function setChecklistAssignment(person: string, templates: string[]): Pro
   return request('/checklists/assignment', { method: 'PUT', body: JSON.stringify({ person, templates }) })
 }
 
+export interface PersonName { name: string; count: number; multi: boolean }
+export interface PeopleGroup {
+  canonical: string
+  variants: { name: string; count: number }[]
+  documents: number
+}
+export interface PeopleMergeRecord { id: number; canonical: string; created_at: string; documents: number }
+export interface PeopleResponse { people: PersonName[]; suggestions: PeopleGroup[]; merges: PeopleMergeRecord[] }
+
+export function getPeople(): Promise<PeopleResponse> {
+  return request('/people')
+}
+
+export function mergePeople(variants: string[], canonical: string): Promise<{ merge_id: number; canonical: string; updated: number }> {
+  return request('/people/merge', { method: 'POST', body: JSON.stringify({ variants, canonical }) })
+}
+
+export function undoPeopleMerge(id: number): Promise<{ merge_id: number; restored: number }> {
+  return request(`/people/merges/${id}/undo`, { method: 'POST' })
+}
+
 export function patchDocument(
   id: number,
   patch: { detected_date?: string; category?: string; document_type?: string },

@@ -22,6 +22,7 @@ from .ai import (
 )
 from .ai_worker import AiWorker, apply_ai_suggestion, pending_suggestion
 from .checklists import build_checklist, merged_templates, resolve_items
+from .people import alias_key, merge_people, people_overview, undo_merge
 from .config import add_configured_category, get_configured_categories, remove_configured_category
 from .database import (
     SORT_COLUMNS,
@@ -191,6 +192,11 @@ class DocumentPatch(BaseModel):
 class ChecklistAssignment(BaseModel):
     person: str
     templates: list[str] = []
+
+
+class PeopleMerge(BaseModel):
+    variants: list[str]
+    canonical: str
 
 
 class ApplyAiRequest(BaseModel):
@@ -831,7 +837,8 @@ def create_app(cfg: dict, config_path: Path | None = None) -> FastAPI:
         with get_connection(db_path) as conn:
             assignments = get_checklist_assignments(conn)
             docs = list_documents_for_checklists(conn)
-            people = list_person_names(conn)
+            # One entry per name regardless of case/spacing (merge duplicates on the People page).
+            people = list({alias_key(p): p for p in reversed(list_person_names(conn))}.values())[::-1]
         return {
             "templates": [
                 {"key": key, "label": tpl["label"], "extends": tpl["extends"],
@@ -858,6 +865,28 @@ def create_app(cfg: dict, config_path: Path | None = None) -> FastAPI:
         with get_connection(db_path) as conn:
             set_checklist_assignment(conn, person, keys)
         return {"person": person, "templates": keys}
+
+    @api.get("/people")
+    def api_people():
+        with get_connection(db_path) as conn:
+            return people_overview(conn)
+
+    @api.post("/people/merge")
+    def api_people_merge(payload: PeopleMerge):
+        if not payload.canonical.strip():
+            raise HTTPException(status_code=422, detail="canonical name is required")
+        if not any(v.strip() for v in payload.variants):
+            raise HTTPException(status_code=422, detail="pick at least one name to merge")
+        with get_connection(db_path) as conn:
+            return merge_people(conn, payload.variants, payload.canonical)
+
+    @api.post("/people/merges/{merge_id}/undo")
+    def api_people_undo(merge_id: int):
+        with get_connection(db_path) as conn:
+            result = undo_merge(conn, merge_id)
+        if result is None:
+            raise HTTPException(status_code=404, detail="Merge not found or already undone")
+        return result
 
     @api.post("/ai-profiles/test")
     def api_test_ai_profile_draft(payload: AiProfileTestPayload):
