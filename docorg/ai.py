@@ -388,7 +388,8 @@ def request_suggestion(*, text: str, filename: str, categories: list[str],
         "each YYYY-MM-DD or null. Return null for any of these six not clearly stated in the text. "
         "document_type is a short, lowercase, generic label for the kind of document, such as: passport, "
         "work permit, driver licence, health card, pay stub, t4, employment letter, sin confirmation, "
-        "lease, utility bill, bank statement, invoice, receipt, tax assessment, or null if unsure.\n\n"
+        "lease, utility bill, bank statement, invoice, receipt, tax assessment, birth certificate, "
+        "ssn card, aadhaar card, or null if unsure.\n\n"
         f"Filename: {filename}\n\n"
         f"Document text:\n{text[:8000]}"
     )

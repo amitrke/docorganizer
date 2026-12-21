@@ -52,8 +52,9 @@ BUILTIN_TEMPLATES: dict[str, dict] = {
         "extends": ["person"],
         "items": [
             {"id": "sin_confirmation", "label": "SIN confirmation",
-             "types": ["sin confirmation", "social insurance number", "sin letter"],
-             "keywords": ["sin confirmation", "sin application", "social insurance"], "expires": False},
+             "types": ["sin confirmation", "social insurance number", "sin letter", "sin card"],
+             "keywords": ["sin confirmation", "sin application", "sin card", "social insurance"],
+             "expires": False},
             {"id": "health_card", "label": "Provincial health card",
              "types": ["health card", "health insurance card"],
              "keywords": ["health card", "healthcard"], "expires": True, "warn_days": 60},
@@ -69,6 +70,24 @@ BUILTIN_TEMPLATES: dict[str, dict] = {
             {"id": "work_permit", "label": "Work permit",
              "types": ["work permit"], "keywords": ["work permit", "workpermit"],
              "expires": True, "warn_days": 120},
+        ],
+    },
+    "us_resident": {
+        "label": "United States — resident basics",
+        "extends": ["person"],
+        "items": [
+            {"id": "ssn", "label": "Social Security card (SSN)",
+             "types": ["ssn", "ssn card", "social security card", "social security number"],
+             "keywords": ["ssn", "social security card", "social security number"], "expires": False},
+        ],
+    },
+    "india_resident": {
+        "label": "India — resident basics",
+        "extends": ["person"],
+        "items": [
+            {"id": "aadhaar", "label": "Aadhaar card",
+             "types": ["aadhaar", "aadhaar card", "aadhar", "aadhar card"],
+             "keywords": ["aadhaar", "aadhar", "adhaar"], "expires": False},
         ],
     },
 }

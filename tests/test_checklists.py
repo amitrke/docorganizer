@@ -185,6 +185,24 @@ def test_birth_certificate_is_on_file_without_expiry(db, filename, doc_type):
     add(db, filename, doc_type=doc_type)
     assert status_by_id(run(db, ["person"]))["birth_certificate"]["status"] == "valid"
 
+@pytest.mark.parametrize("template, item_id, filename, doc_type", [
+    ("us_resident", "ssn", "scan1.pdf", "ssn card"),
+    ("us_resident", "ssn", "Amit SSN.pdf", None),
+    ("india_resident", "aadhaar", "scan2.pdf", "Aadhaar Card"),
+    ("india_resident", "aadhaar", "e-aadhar.pdf", None),
+    ("canada_resident", "sin_confirmation", "scan3.pdf", "sin card"),
+])
+def test_national_numbers_match_by_type_or_filename(db, template, item_id, filename, doc_type):
+    add(db, filename, doc_type=doc_type)
+    assert status_by_id(run(db, [template]))[item_id]["status"] == "valid"
+
+
+def test_country_templates_combine_without_duplicating_person_items():
+    ids = [i["id"] for i in resolve_items(
+        ["canada_resident", "us_resident", "india_resident"], BUILTIN_TEMPLATES)]
+    assert ids.count("passport") == 1
+    assert {"sin_confirmation", "ssn", "aadhaar"} <= set(ids)
+
 
 # --- storage ---------------------------------------------------------------------
 
