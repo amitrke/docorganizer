@@ -148,6 +148,17 @@ def test_renewal_supersedes_old_document(db):
     assert item["matches"] == 2
 
 
+def test_three_passports_are_all_listed_newest_first(db):
+    add(db, "passport-2010.pdf", doc_type="passport", expiry="2020-01-01", archived=True)
+    add(db, "passport-2015.pdf", doc_type="passport", expiry="2025-01-01", archived=True)
+    add(db, "passport-2025.pdf", doc_type="passport", expiry="2035-01-01")
+    item = status_by_id(run(db, ["person"]))["passport"]
+    assert [d["filename"] for d in item["documents"]] == [
+        "passport-2025.pdf", "passport-2015.pdf", "passport-2010.pdf"]
+    assert [d["archived"] for d in item["documents"]] == [False, True, True]
+    assert item["document"]["filename"] == "passport-2025.pdf"
+
+
 def test_documents_of_other_people_do_not_count(db):
     add(db, "passport.pdf", person="Charu Kumar", doc_type="passport", expiry="2030-01-01")
     assert status_by_id(run(db, ["person"]))["passport"]["status"] == "missing"
