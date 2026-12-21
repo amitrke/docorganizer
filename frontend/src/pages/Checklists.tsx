@@ -139,6 +139,7 @@ export default function Checklists() {
           are only a starting point — requirements vary by situation and change, so confirm them with the official
           source.
         </p>
+        <p className="hint">Seeing the same person under several spellings? <Link to="/people">Merge them on the People page</Link>.</p>
         <form
           onSubmit={(e) => { e.preventDefault(); if (person.trim() && selected.length) saveMutation.mutate({ p: person.trim(), t: selected }) }}
         >

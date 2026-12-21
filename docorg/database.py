@@ -106,6 +106,26 @@ CREATE TABLE IF NOT EXISTS checklist_assignments (
     person     TEXT PRIMARY KEY,
     templates  TEXT NOT NULL DEFAULT '[]'
 );
+
+-- People merging: a merge renames primary_person on documents, remembers each spelling
+-- as an alias (so future AI results are normalised) and logs per-document old names (undo).
+CREATE TABLE IF NOT EXISTS person_merges (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    canonical   TEXT NOT NULL,
+    created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%S', 'now')),
+    undone_at   TEXT
+);
+CREATE TABLE IF NOT EXISTS person_aliases (
+    alias_key  TEXT PRIMARY KEY,
+    canonical  TEXT NOT NULL,
+    merge_id   INTEGER
+);
+CREATE TABLE IF NOT EXISTS person_merge_log (
+    merge_id  INTEGER NOT NULL,
+    doc_id    INTEGER NOT NULL,
+    old_name  TEXT NOT NULL,
+    new_name  TEXT NOT NULL
+);
 """
 
 
@@ -575,8 +595,9 @@ def update_document_fields(conn: sqlite3.Connection, doc_id: int, *,
         updates.append("extracted_fields = ?")
         params.append(serialize_extracted_fields(extracted_fields))
     if primary_person is not None:
+        from .people import canonical_person  # local import: people.py is self-contained
         updates.append("primary_person = ?")
-        params.append(primary_person)
+        params.append(canonical_person(conn, primary_person))
     if issuing_organization is not None:
         updates.append("issuing_organization = ?")
         params.append(issuing_organization)
