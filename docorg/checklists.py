@@ -166,8 +166,11 @@ def evaluate_item(item: dict, docs: list, today: date) -> dict:
     document exists but has no expiry date to check; "missing" means nothing matched.
     """
     matches = [d for d in docs if doc_matches_item(d, item)]
+    # Every matching file, newest expiry first, so the UI can show prior passports etc.
+    ordered = sorted(matches, key=lambda d: (str(d["expiry_date"] or ""), d["id"]), reverse=True)
     base = {"id": item["id"], "label": item["label"], "template": item.get("template"),
-            "expires": bool(item.get("expires")), "matches": len(matches)}
+            "expires": bool(item.get("expires")), "matches": len(matches),
+            "documents": [_doc_ref(d) for d in ordered]}
     if not matches:
         return {**base, "status": "missing", "days_left": None, "document": None}
 

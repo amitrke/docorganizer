@@ -250,8 +250,12 @@ export interface ChecklistItem {
   status: ChecklistStatus
   days_left: number | null
   matches: number
-  document: { id: number; filename: string; expiry_date: string | null; archived: boolean } | null
+  document: ChecklistDoc | null
+  /** Every matching file, latest expiry first (includes `document`). */
+  documents: ChecklistDoc[]
 }
+
+export interface ChecklistDoc { id: number; filename: string; expiry_date: string | null; archived: boolean }
 
 export interface Checklist {
   person: string

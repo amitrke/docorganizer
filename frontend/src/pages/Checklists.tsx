@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Hero } from '../components/Hero'
@@ -8,6 +8,7 @@ import {
   getChecklists,
   setChecklistAssignment,
   type Checklist,
+  type ChecklistDoc,
   type ChecklistItem,
   type ChecklistStatus,
   type ChecklistTemplate,
@@ -47,6 +48,16 @@ function ChecklistCard({
   // Most urgent first so problems are at the top.
   const order: ChecklistStatus[] = ['expired', 'missing', 'undated', 'expiring', 'valid']
   const items = [...checklist.items].sort((a, b) => order.indexOf(a.status) - order.indexOf(b.status))
+  const [showArchived, setShowArchived] = useState(false)
+  const [open, setOpen] = useState<Set<string>>(new Set())
+
+  // Other matching files besides the one the status is based on.
+  function others(item: ChecklistItem): ChecklistDoc[] {
+    return item.documents.filter((d) => d.id !== item.document?.id && (showArchived || !d.archived))
+  }
+  function toggleOpen(id: string) {
+    setOpen((prev) => { const n = new Set(prev); if (n.has(id)) n.delete(id); else n.add(id); return n })
+  }
 
   return (
     <div className="card" style={{ marginTop: 18 }}>
@@ -72,25 +83,54 @@ function ChecklistCard({
               .map((s) => <span key={s} className={`badge cl-${s}`} style={{ marginRight: 8 }}>{summary[s]} {STATUS_LABEL[s].toLowerCase()}</span>)}
       </p>
 
+      <label style={{ display: 'block', margin: '0 0 10px' }}>
+        <input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />{' '}
+        Show archived documents in the older-documents lists
+      </label>
+
       <div className="table-wrap">
         <table style={{ minWidth: 640 }}>
           <thead>
             <tr><th>Document</th><th>Status</th><th>Detail</th><th>Matched file</th></tr>
           </thead>
           <tbody>
-            {items.map((item) => (
-              <tr key={item.id}>
-                <td>{item.label}</td>
-                <td><span className={`badge cl-${item.status}`}>{STATUS_LABEL[item.status]}</span></td>
-                <td className="nowrap">{describe(item)}</td>
-                <td className="filename-col">
-                  {item.document
-                    ? <Link to={`/documents/${item.document.id}`}>{item.document.filename}</Link>
-                    : <span className="hint">—</span>}
-                  {item.document?.archived && <> <span className="badge st-archived">Archived</span></>}
-                </td>
-              </tr>
-            ))}
+            {items.map((item) => {
+              const extra = others(item)
+              const isOpen = open.has(item.id)
+              return (
+                <Fragment key={item.id}>
+                  <tr>
+                    <td>{item.label}</td>
+                    <td><span className={`badge cl-${item.status}`}>{STATUS_LABEL[item.status]}</span></td>
+                    <td className="nowrap">{describe(item)}</td>
+                    <td className="filename-col">
+                      {item.document
+                        ? <Link to={`/documents/${item.document.id}`}>{item.document.filename}</Link>
+                        : <span className="hint">—</span>}
+                      {item.document?.archived && <> <span className="badge st-archived">Archived</span></>}
+                      {extra.length > 0 && (
+                        <div>
+                          <button className="btn subtle" style={{ padding: '2px 8px', marginTop: 4 }}
+                                  aria-expanded={isOpen} onClick={() => toggleOpen(item.id)}>
+                            {isOpen ? 'Hide' : 'Show'} {extra.length} older/other document{extra.length === 1 ? '' : 's'}
+                          </button>
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                  {isOpen && extra.map((d) => (
+                    <tr key={`${item.id}-${d.id}`} className="hint">
+                      <td colSpan={2} style={{ paddingLeft: 28 }}>↳ {item.label}</td>
+                      <td className="nowrap">{d.expiry_date ? `Expires ${d.expiry_date}` : 'No expiry date'}</td>
+                      <td className="filename-col">
+                        <Link to={`/documents/${d.id}`}>{d.filename}</Link>
+                        {d.archived && <> <span className="badge st-archived">Archived</span></>}
+                      </td>
+                    </tr>
+                  ))}
+                </Fragment>
+              )
+            })}
           </tbody>
         </table>
       </div>
